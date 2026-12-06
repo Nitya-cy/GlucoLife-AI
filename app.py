@@ -129,7 +129,7 @@ elif page == "Diabetes Risk Prediction":
             )
 
     except Exception as e:
-        st.error(f"Could not load prediction model: {e}")
+    st.exception(e)
 
 elif page == "Food Recommendation":
     st.header("AI Food Recommendation")
