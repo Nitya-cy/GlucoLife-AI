@@ -21,7 +21,26 @@ st.write(
 
 MODEL_PATH = "diabetes_pipeline.pkl"
 MODEL_ID = "16LbODyQNAWMRxOdQUHKABIapKFvj1Dh5"
+FOOD_FILE = "food_final.csv"
 
+@st.cache_data
+def load_food_data():
+    df = pd.read_csv(FOOD_FILE)
+
+    numeric_columns = [
+        "Grams", "Calories", "Protein", "Fat",
+        "Sat.Fat", "Fiber", "Carbs", "Sugar",
+        "Calories_per100g", "Protein_per100g",
+        "Fat_per100g", "Sat.Fat_per100g",
+        "Fiber_per100g", "Carbs_per100g",
+        "Sugar_per100g"
+    ]
+
+    for col in numeric_columns:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+
+    return df
 
 @st.cache_resource
 def load_model():
@@ -146,50 +165,150 @@ elif page == "Diabetes Risk Prediction":
         st.error(f"Could not load prediction model: {e}")
 
 
+
+# --------------------------------------------------
+# FOOD RECOMMENDATION
+# --------------------------------------------------
+
 elif page == "Food Recommendation":
+
     st.header("🥗 AI Food Recommendation")
 
-    food_df = pd.read_csv("food_final.csv")
+    try:
+        food_df = load_food_data()
 
-    st.write("Find foods based on your dietary preferences.")
+        st.write(
+            "Get food suggestions based on meal type, "
+            "food preference and nutritional values."
+        )
 
-    food_type = st.selectbox(
-        "Select Food Preference",
-        ["All", "Vegetarian", "Non-Vegetarian"]
-    )
-
-    max_sugar = st.slider(
-        "Maximum Sugar (g)",
-        min_value=0.0,
-        max_value=30.0,
-        value=10.0
-    )
-
-    filtered_foods = food_df[
-        food_df["Sugar"].notna() &
-        (food_df["Sugar"] <= max_sugar)
-    ]
-
-    if food_type != "All":
-        filtered_foods = filtered_foods[
-            filtered_foods["Food_Type"] == food_type
-        ]
-
-    st.subheader("Recommended Foods")
-
-    if not filtered_foods.empty:
-        st.dataframe(
-            filtered_foods[
-                ["Food", "Category", "Food_Type", "Sugar",
-                 "Calories", "Protein", "Fiber", "Carbs"]
+        meal_categories = {
+            "Breakfast": [
+                "Dairy products",
+                "Breads cereals fastfoodgrains",
+                "Fruits A-F",
+                "Fruits G-P",
+                "Fruits R-Z",
+                "Seeds and Nuts"
             ],
-            use_container_width=True
+
+            "Lunch": [
+                "Vegetables A-E",
+                "Vegetables F-P",
+                "Vegetables R-Z",
+                "Meat Poultry",
+                "Fish Seafood",
+                "Breads cereals fastfoodgrains"
+            ],
+
+            "Dinner": [
+                "Vegetables A-E",
+                "Vegetables F-P",
+                "Vegetables R-Z",
+                "Meat Poultry",
+                "Fish Seafood",
+                "Soups"
+            ],
+
+            "Snacks": [
+                "Fruits A-F",
+                "Fruits G-P",
+                "Fruits R-Z",
+                "Dairy products",
+                "Seeds and Nuts"
+            ]
+        }
+
+        food_type = st.selectbox(
+            "Food Preference",
+            ["All", "Vegetarian", "Non-Vegetarian"]
         )
-        st.success(
-            f"{len(filtered_foods)} food items match your filters."
+
+        meal_type = st.selectbox(
+            "Select Meal",
+            ["All", "Breakfast", "Lunch", "Dinner", "Snacks"]
         )
-    else:
-        st.warning("No foods match these filters.")
+
+        top_n = st.slider(
+            "Number of Recommendations",
+            3, 15, 5
+        )
+
+        # Exclude foods requiring verification
+        filtered = food_df[
+            food_df["Food_Type"].isin(
+                ["Vegetarian", "Non-Vegetarian"]
+            )
+        ].copy()
+
+        # Filter by food preference
+        if food_type != "All":
+            filtered = filtered[
+                filtered["Food_Type"] == food_type
+            ]
+
+        # Filter by selected meal
+        if meal_type != "All":
+            categories = meal_categories[meal_type]
+
+            filtered = filtered[
+                filtered["Category"].isin(categories)
+            ]
+
+        # Nutritional filtering per 100 grams
+        filtered = filtered[
+            (filtered["Carbs_per100g"] <= 30) &
+            (filtered["Calories_per100g"] <= 400)
+        ].copy()
+
+        if filtered.empty:
+
+            st.warning("No matching foods found.")
+
+        else:
+
+            # Rank by lower carbohydrates and higher fibre
+            filtered = filtered.sort_values(
+                by=["Carbs_per100g", "Fiber_per100g"],
+                ascending=[True, False],
+                na_position="last"
+            )
+
+            recommendations = filtered.head(top_n)
+
+            st.subheader("Recommended Foods")
+
+            st.dataframe(
+                recommendations[
+                    [
+                        "Food",
+                        "Category",
+                        "Food_Type",
+                        "Calories_per100g",
+                        "Carbs_per100g",
+                        "Fiber_per100g",
+                        "Protein_per100g",
+                        "Sugar_per100g"
+                    ]
+                ].round(2),
+                use_container_width=True
+            )
+
+            st.success(
+                f"{len(recommendations)} food recommendations found."
+            )
+
+            st.caption(
+                "Nutritional values are estimated per 100 g. "
+                "Foods are ranked using carbohydrate and fibre values. "
+                "This is an educational recommendation, not a "
+                "medically validated diet plan. Missing sugar values "
+                "are unknown, not zero. Check ingredients and allergens."
+            )
+
+    except Exception as e:
+        st.error(f"Food recommendation error: {e}")
+
 
 
 elif page == "Patient History":
