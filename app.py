@@ -36,8 +36,7 @@ def load_model():
         downloaded_file = gdown.download(
             url,
             MODEL_PATH,
-            quiet=False,
-            fuzzy=True
+            quiet=False
         )
 
         if downloaded_file is None:
