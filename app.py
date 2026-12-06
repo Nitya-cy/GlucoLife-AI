@@ -1,9 +1,10 @@
+
 import streamlit as st
 import pandas as pd
 import joblib
 import os
-import gdown
 import requests
+
 st.set_page_config(
     page_title="GlucoLife AI",
     page_icon="🩺",
@@ -17,10 +18,9 @@ st.write(
     "Monitor diabetes risk, get food recommendations "
     "and track daily progress."
 )
+
 MODEL_FILE = "diabetes_pipeline.pkl"
 MODEL_ID = "1f0bfcCindAKlzM-5A0nHg8Y1ycsHZjpB"
-
-@st.cache_resource
 
 @st.cache_resource
 def load_model():
@@ -41,14 +41,6 @@ def load_model():
 
     return joblib.load(MODEL_FILE)
 
-
-
-        with open(MODEL_FILE, "wb") as file:
-            for chunk in response.iter_content(chunk_size=1024 * 1024):
-                if chunk:
-                    file.write(chunk)
-
-    return joblib.load(MODEL_FILE)
 st.sidebar.title("Navigation")
 
 page = st.sidebar.radio(
