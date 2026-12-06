@@ -35,16 +35,22 @@ def load_model():
                 if chunk:
                     file.write(chunk)
 
-        if os.path.getsize(MODEL_FILE) < 1000000:
-            os.remove(MODEL_FILE)
-            raise ValueError("Google Drive did not return the model file.")
+        
+    if os.path.getsize(MODEL_FILE) < 1000000:
+        os.remove(MODEL_FILE)
+        raise ValueError("Google Drive did not return the model file.")
 
     with open(MODEL_FILE, "rb") as f:
         first_bytes = f.read(100)
 
-   st.write("Downloaded file starts with:", repr(first_bytes))
-   st.write("Downloaded file size:", os.path.getsize(MODEL_FILE))
-   st.sidebar.title("Navigation")
+    st.write("Downloaded file starts with:", repr(first_bytes))
+    st.write("Downloaded file size:", os.path.getsize(MODEL_FILE))
+
+    return joblib.load(MODEL_FILE)
+
+
+st.sidebar.title("Navigation")
+
 
 page = st.sidebar.radio(
     "Select Module",
