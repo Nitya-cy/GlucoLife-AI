@@ -23,9 +23,22 @@ MODEL_ID = "1f0bfcCindAKlzM-5A0nHg8Y1ycsHZjpB"
 @st.cache_resource
 def load_model():
     if not os.path.exists(MODEL_FILE):
-        url = f"https://drive.usercontent.google.com/download?id={MODEL_ID}&export=download&confirm=t"
-        response = requests.get(url, stream=True)
+        url = f"https://drive.google.com/uc?export=download&id={MODEL_ID}"
+
+        response = requests.get(url, stream=True, timeout=300)
         response.raise_for_status()
+
+        with open(MODEL_FILE, "wb") as file:
+            for chunk in response.iter_content(chunk_size=1024 * 1024):
+                if chunk:
+                    file.write(chunk)
+
+        if os.path.getsize(MODEL_FILE) < 1000000:
+            os.remove(MODEL_FILE)
+            raise ValueError("Google Drive did not return the model file. Check the download response.")
+
+    return joblib.load(MODEL_FILE)
+
 
         with open(MODEL_FILE, "wb") as file:
             for chunk in response.iter_content(chunk_size=1024 * 1024):
