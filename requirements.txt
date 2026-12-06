@@ -1,7 +1,8 @@
+
 streamlit
 pandas
-joblib
+joblib==1.6.0
 matplotlib
-scikit-learn
+scikit-learn==1.6.1
 gdown
 requests
