@@ -39,9 +39,12 @@ def load_model():
             os.remove(MODEL_FILE)
             raise ValueError("Google Drive did not return the model file.")
 
-    return joblib.load(MODEL_FILE)
+    with open(MODEL_FILE, "rb") as f:
+        first_bytes = f.read(100)
 
-st.sidebar.title("Navigation")
+   st.write("Downloaded file starts with:", repr(first_bytes))
+   st.write("Downloaded file size:", os.path.getsize(MODEL_FILE))
+   st.sidebar.title("Navigation")
 
 page = st.sidebar.radio(
     "Select Module",
