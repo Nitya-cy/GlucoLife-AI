@@ -1,7 +1,8 @@
-
 import streamlit as st
 import pandas as pd
 import joblib
+import os
+import gdown
 
 st.set_page_config(
     page_title="GlucoLife AI",
@@ -16,7 +17,18 @@ st.write(
     "Monitor diabetes risk, get food recommendations "
     "and track daily progress."
 )
+MODEL_FILE = "diabetes_pipeline.pkl"
+MODEL_ID = "1f0bfcCindAKlzM-5A0nHg8Y1ycsHZjpB"
 
+@st.cache_resource
+def load_model():
+    if not os.path.exists(MODEL_FILE):
+        gdown.download(
+            id=MODEL_ID,
+            output=MODEL_FILE,
+            quiet=False
+        )
+    return joblib.load(MODEL_FILE)
 st.sidebar.title("Navigation")
 
 page = st.sidebar.radio(
@@ -39,7 +51,7 @@ elif page == "Diabetes Risk Prediction":
     st.header("Diabetes Risk Prediction")
 
     try:
-        pipeline = joblib.load("diabetes_pipeline.pkl")
+        pipeline = load_model()
 
         st.write("Enter patient details:")
 
