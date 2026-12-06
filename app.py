@@ -3,7 +3,7 @@ import pandas as pd
 import joblib
 import os
 import gdown
-
+import requests
 st.set_page_config(
     page_title="GlucoLife AI",
     page_icon="🩺",
@@ -23,11 +23,15 @@ MODEL_ID = "1f0bfcCindAKlzM-5A0nHg8Y1ycsHZjpB"
 @st.cache_resource
 def load_model():
     if not os.path.exists(MODEL_FILE):
-        gdown.download(
-            id=MODEL_ID,
-            output=MODEL_FILE,
-            quiet=False
-        )
+        url = f"https://drive.usercontent.google.com/download?id={MODEL_ID}&export=download&confirm=t"
+        response = requests.get(url, stream=True)
+        response.raise_for_status()
+
+        with open(MODEL_FILE, "wb") as file:
+            for chunk in response.iter_content(chunk_size=1024 * 1024):
+                if chunk:
+                    file.write(chunk)
+
     return joblib.load(MODEL_FILE)
 st.sidebar.title("Navigation")
 
