@@ -4,7 +4,28 @@ import pandas as pd
 import joblib
 import os
 import requests
+import os
+import gdown
+import joblib
 
+MODEL_PATH = "diabetes_pipeline.pkl"
+MODEL_ID = "16LbODyQNAWMRxOdQUHKABIapKFvj1Dh5"
+
+@st.cache_resource
+def load_model():
+    if not os.path.exists(MODEL_PATH) or os.path.getsize(MODEL_PATH) < 100000000:
+        url = f"https://drive.google.com/uc?id={MODEL_ID}"
+
+        gdown.download(
+            url,
+            MODEL_PATH,
+            quiet=False
+        )
+
+    if not os.path.exists(MODEL_PATH) or os.path.getsize(MODEL_PATH) < 100000000:
+        raise ValueError("Model download failed. Please check Google Drive access.")
+
+    return joblib.load(MODEL_PATH)
 st.set_page_config(
     page_title="GlucoLife AI",
     page_icon="🩺",
