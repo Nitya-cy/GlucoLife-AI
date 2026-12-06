@@ -145,9 +145,52 @@ elif page == "Diabetes Risk Prediction":
     except Exception as e:
         st.error(f"Could not load prediction model: {e}")
 
+
 elif page == "Food Recommendation":
-    st.header("AI Food Recommendation")
-    st.info("Food recommendation module will be connected next.")
+    st.header("🥗 AI Food Recommendation")
+
+    food_df = pd.read_csv("food_final.csv")
+
+    st.write("Find foods based on your dietary preferences.")
+
+    food_type = st.selectbox(
+        "Select Food Preference",
+        ["All", "Vegetarian", "Non-Vegetarian"]
+    )
+
+    max_sugar = st.slider(
+        "Maximum Sugar (g)",
+        min_value=0.0,
+        max_value=30.0,
+        value=10.0
+    )
+
+    filtered_foods = food_df[
+        food_df["Sugar"].notna() &
+        (food_df["Sugar"] <= max_sugar)
+    ]
+
+    if food_type != "All":
+        filtered_foods = filtered_foods[
+            filtered_foods["Food_Type"] == food_type
+        ]
+
+    st.subheader("Recommended Foods")
+
+    if not filtered_foods.empty:
+        st.dataframe(
+            filtered_foods[
+                ["Food", "Category", "Food_Type", "Sugar",
+                 "Calories", "Protein", "Fiber", "Carbs"]
+            ],
+            use_container_width=True
+        )
+        st.success(
+            f"{len(filtered_foods)} food items match your filters."
+        )
+    else:
+        st.warning("No foods match these filters.")
+
 
 elif page == "Patient History":
     st.header("Patient History")
