@@ -21,6 +21,8 @@ MODEL_FILE = "diabetes_pipeline.pkl"
 MODEL_ID = "1f0bfcCindAKlzM-5A0nHg8Y1ycsHZjpB"
 
 @st.cache_resource
+
+@st.cache_resource
 def load_model():
     if not os.path.exists(MODEL_FILE):
         url = f"https://drive.google.com/uc?export=download&id={MODEL_ID}"
@@ -35,9 +37,10 @@ def load_model():
 
         if os.path.getsize(MODEL_FILE) < 1000000:
             os.remove(MODEL_FILE)
-            raise ValueError("Google Drive did not return the model file. Check the download response.")
+            raise ValueError("Google Drive did not return the model file.")
 
     return joblib.load(MODEL_FILE)
+
 
 
         with open(MODEL_FILE, "wb") as file:
