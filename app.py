@@ -3,29 +3,8 @@ import streamlit as st
 import pandas as pd
 import joblib
 import os
-import requests
-import os
 import gdown
-import joblib
 
-MODEL_PATH = "diabetes_pipeline.pkl"
-MODEL_ID = "16LbODyQNAWMRxOdQUHKABIapKFvj1Dh5"
-
-@st.cache_resource
-def load_model():
-    if not os.path.exists(MODEL_PATH) or os.path.getsize(MODEL_PATH) < 100000000:
-        url = f"https://drive.google.com/uc?id={MODEL_ID}"
-
-        gdown.download(
-            url,
-            MODEL_PATH,
-            quiet=False
-        )
-
-    if not os.path.exists(MODEL_PATH) or os.path.getsize(MODEL_PATH) < 100000000:
-        raise ValueError("Model download failed. Please check Google Drive access.")
-
-    return joblib.load(MODEL_PATH)
 st.set_page_config(
     page_title="GlucoLife AI",
     page_icon="🩺",
@@ -40,43 +19,44 @@ st.write(
     "and track daily progress."
 )
 
-MODEL_FILE = "diabetes_pipeline.pkl"
-MODEL_ID = "1f0bfcCindAKlzM-5A0nHg8Y1ycsHZjpB"
+MODEL_PATH = "diabetes_pipeline.pkl"
+MODEL_ID = "16LbODyQNAWMRxOdQUHKABIapKFvj1Dh5"
+
 
 @st.cache_resource
 def load_model():
-    if not os.path.exists(MODEL_FILE):
-        url = f"https://drive.google.com/uc?export=download&id={MODEL_ID}"
 
-        response = requests.get(url, stream=True, timeout=300)
-        response.raise_for_status()
+    if not os.path.exists(MODEL_PATH) or os.path.getsize(MODEL_PATH) < 100000000:
 
-        with open(MODEL_FILE, "wb") as file:
-            for chunk in response.iter_content(chunk_size=1024 * 1024):
-                if chunk:
-                    file.write(chunk)
+        if os.path.exists(MODEL_PATH):
+            os.remove(MODEL_PATH)
 
-        
-    file_size = os.path.getsize(MODEL_FILE)
-    with open(MODEL_FILE, "rb") as f:
-        first_bytes = f.read(200)
+        url = f"https://drive.google.com/uc?id={MODEL_ID}"
 
-    st.write("Downloaded file size:", file_size, "bytes")
-    st.write("First 200 bytes:", repr(first_bytes))
+        downloaded_file = gdown.download(
+            url,
+            MODEL_PATH,
+            quiet=False,
+            fuzzy=True
+        )
 
-    raise ValueError("Download diagnostic completed. Model not loaded yet.")
+        if downloaded_file is None:
+            raise ValueError("Google Drive download failed.")
 
-    with open(MODEL_FILE, "rb") as f:
-        first_bytes = f.read(100)
+    if os.path.getsize(MODEL_PATH) < 100000000:
+        raise ValueError("Downloaded file is incomplete. Check Google Drive sharing.")
 
-    st.write("Downloaded file starts with:", repr(first_bytes))
-    st.write("Downloaded file size:", os.path.getsize(MODEL_FILE))
+    with open(MODEL_PATH, "rb") as file:
+        first_bytes = file.read(20)
 
-    return joblib.load(MODEL_FILE)
+    if first_bytes.startswith(b"<!DOCTYPE") or first_bytes.startswith(b"<!doctype"):
+        os.remove(MODEL_PATH)
+        raise ValueError("Google Drive returned a login page instead of the model.")
+
+    return joblib.load(MODEL_PATH)
 
 
 st.sidebar.title("Navigation")
-
 
 page = st.sidebar.radio(
     "Select Module",
@@ -164,7 +144,7 @@ elif page == "Diabetes Risk Prediction":
             )
 
     except Exception as e:
-        st.exception(e)
+        st.error(f"Could not load prediction model: {e}")
 
 elif page == "Food Recommendation":
     st.header("AI Food Recommendation")
