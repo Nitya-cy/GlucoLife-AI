@@ -36,9 +36,14 @@ def load_model():
                     file.write(chunk)
 
         
-    if os.path.getsize(MODEL_FILE) < 1000000:
-        os.remove(MODEL_FILE)
-        raise ValueError("Google Drive did not return the model file.")
+    file_size = os.path.getsize(MODEL_FILE)
+    with open(MODEL_FILE, "rb") as f:
+        first_bytes = f.read(200)
+
+    st.write("Downloaded file size:", file_size, "bytes")
+    st.write("First 200 bytes:", repr(first_bytes))
+
+    raise ValueError("Download diagnostic completed. Model not loaded yet.")
 
     with open(MODEL_FILE, "rb") as f:
         first_bytes = f.read(100)
