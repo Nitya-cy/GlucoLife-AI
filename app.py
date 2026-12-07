@@ -5,11 +5,12 @@ import joblib
 import os
 import gdown
 import sqlite3
+import matplotlib.pyplot as plt
 from datetime import datetime
 
-# --------------------------------------------------
+# ==================================================
 # PAGE CONFIGURATION
-# --------------------------------------------------
+# ==================================================
 
 st.set_page_config(
     page_title="GlucoLife AI",
@@ -25,9 +26,9 @@ st.write(
     "and track daily progress."
 )
 
-# --------------------------------------------------
+# ==================================================
 # FILE CONFIGURATION
-# --------------------------------------------------
+# ==================================================
 
 MODEL_PATH = "diabetes_pipeline.pkl"
 MODEL_ID = "16LbODyQNAWMRxOdQUHKABIapKFvj1Dh5"
@@ -35,9 +36,9 @@ FOOD_FILE = "food_final.csv"
 DB_FILE = "glucolife.db"
 
 
-# --------------------------------------------------
-# DATABASE FUNCTIONS
-# --------------------------------------------------
+# ==================================================
+# DATABASE INITIALIZATION
+# ==================================================
 
 def init_database():
 
@@ -59,9 +60,29 @@ def init_database():
         )
     """)
 
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS daily_progress (
+            record_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            patient_id TEXT NOT NULL,
+            record_date TEXT,
+            fasting_glucose REAL NOT NULL,
+            post_meal_glucose REAL,
+            hba1c REAL NOT NULL,
+            exercise_minutes INTEGER,
+            food_details TEXT
+        )
+    """)
+
     conn.commit()
     conn.close()
 
+
+init_database()
+
+
+# ==================================================
+# SAVE PATIENT HISTORY
+# ==================================================
 
 def save_patient_history(
     patient_id,
@@ -108,12 +129,9 @@ def save_patient_history(
     conn.close()
 
 
-init_database()
-
-
-# --------------------------------------------------
+# ==================================================
 # FOOD DATA LOADER
-# --------------------------------------------------
+# ==================================================
 
 @st.cache_data
 def load_food_data():
@@ -140,9 +158,9 @@ def load_food_data():
     return df
 
 
-# --------------------------------------------------
+# ==================================================
 # MODEL LOADER
-# --------------------------------------------------
+# ==================================================
 
 @st.cache_resource
 def load_model():
@@ -186,15 +204,16 @@ def load_model():
         os.remove(MODEL_PATH)
 
         raise ValueError(
-            "Google Drive returned a login page instead of the model."
+            "Google Drive returned a login page "
+            "instead of the model."
         )
 
     return joblib.load(MODEL_PATH)
 
 
-# --------------------------------------------------
+# ==================================================
 # NAVIGATION
-# --------------------------------------------------
+# ==================================================
 
 st.sidebar.title("Navigation")
 
@@ -210,9 +229,9 @@ page = st.sidebar.radio(
 )
 
 
-# --------------------------------------------------
+# ==================================================
 # HOME
-# --------------------------------------------------
+# ==================================================
 
 if page == "Home":
 
@@ -227,10 +246,23 @@ if page == "Home":
         "the GlucoLife AI modules."
     )
 
+    st.subheader("Available Modules")
 
-# --------------------------------------------------
+    col1, col2 = st.columns(2)
+
+    with col1:
+        st.write("🩺 Diabetes Risk Prediction")
+        st.write("🥗 Food Recommendation")
+        st.write("📋 Patient History")
+
+    with col2:
+        st.write("📊 Daily Progress")
+        st.write("📈 Glucose Monitoring")
+
+
+# ==================================================
 # DIABETES RISK PREDICTION
-# --------------------------------------------------
+# ==================================================
 
 elif page == "Diabetes Risk Prediction":
 
@@ -341,13 +373,11 @@ elif page == "Diabetes Risk Prediction":
                 if prediction == 1:
 
                     result = "Diabetes Detected"
-
                     st.error(result)
 
                 else:
 
                     result = "Diabetes Not Detected"
-
                     st.success(result)
 
                 st.write(
@@ -384,9 +414,9 @@ elif page == "Diabetes Risk Prediction":
         )
 
 
-# --------------------------------------------------
+# ==================================================
 # FOOD RECOMMENDATION
-# --------------------------------------------------
+# ==================================================
 
 elif page == "Food Recommendation":
 
@@ -546,9 +576,9 @@ elif page == "Food Recommendation":
         )
 
 
-# --------------------------------------------------
+# ==================================================
 # PATIENT HISTORY
-# --------------------------------------------------
+# ==================================================
 
 elif page == "Patient History":
 
@@ -615,15 +645,231 @@ elif page == "Patient History":
         )
 
 
-# --------------------------------------------------
+# ==================================================
 # DAILY PROGRESS
-# --------------------------------------------------
+# ==================================================
 
 elif page == "Daily Progress":
 
     st.header("📊 Daily Progress Dashboard")
 
-    st.info(
-        "Daily Progress module will be connected next."
+    st.write(
+        "Record daily glucose readings, exercise "
+        "and food details to monitor progress."
     )
 
+    # ----------------------------------------------
+    # DAILY PROGRESS FORM
+    # ----------------------------------------------
+
+    with st.form("daily_progress_form"):
+
+        patient_id = st.text_input(
+            "Patient ID",
+            placeholder="Enter your Patient ID"
+        )
+
+        fasting = st.number_input(
+            "Fasting Glucose (mg/dL)",
+            min_value=40.0,
+            max_value=500.0,
+            value=90.0
+        )
+
+        has_post_meal = st.checkbox(
+            "Add post-meal glucose reading"
+        )
+
+        post_meal = None
+
+        if has_post_meal:
+
+            post_meal = st.number_input(
+                "Post-meal Glucose (mg/dL)",
+                min_value=40.0,
+                max_value=500.0,
+                value=120.0
+            )
+
+        hba1c = st.number_input(
+            "HbA1c (%)",
+            min_value=3.0,
+            max_value=20.0,
+            value=5.2
+        )
+
+        exercise = st.number_input(
+            "Exercise Duration (minutes)",
+            min_value=0,
+            max_value=600,
+            value=30
+        )
+
+        food_details = st.text_area(
+            "Food Details",
+            placeholder=(
+                "Example: Breakfast - Idli, "
+                "Lunch - Rice and vegetables"
+            )
+        )
+
+        submitted = st.form_submit_button(
+            "Save Daily Progress"
+        )
+
+    # ----------------------------------------------
+    # SAVE DAILY PROGRESS
+    # ----------------------------------------------
+
+    if submitted:
+
+        if not patient_id.strip():
+
+            st.warning(
+                "Please enter your Patient ID."
+            )
+
+        else:
+
+            conn = sqlite3.connect(DB_FILE)
+
+            conn.execute("""
+                INSERT INTO daily_progress (
+                    patient_id,
+                    record_date,
+                    fasting_glucose,
+                    post_meal_glucose,
+                    hba1c,
+                    exercise_minutes,
+                    food_details
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (
+                patient_id.strip(),
+                datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                fasting,
+                post_meal,
+                hba1c,
+                exercise,
+                food_details
+            ))
+
+            conn.commit()
+            conn.close()
+
+            st.success(
+                "Daily progress saved successfully!"
+            )
+
+    st.divider()
+
+    # ----------------------------------------------
+    # VIEW DAILY RECORDS
+    # ----------------------------------------------
+
+    st.subheader("Your Daily Records")
+
+    search_id = st.text_input(
+        "Enter Patient ID to view progress",
+        key="progress_search"
+    )
+
+    if search_id.strip():
+
+        conn = sqlite3.connect(DB_FILE)
+
+        progress_df = pd.read_sql_query(
+            """
+            SELECT record_date,
+                   fasting_glucose,
+                   post_meal_glucose,
+                   hba1c,
+                   exercise_minutes,
+                   food_details
+            FROM daily_progress
+            WHERE patient_id = ?
+            ORDER BY record_date
+            """,
+            conn,
+            params=(search_id.strip(),)
+        )
+
+        conn.close()
+
+        if progress_df.empty:
+
+            st.info(
+                "No daily progress records found "
+                "for this Patient ID."
+            )
+
+        else:
+
+            st.dataframe(
+                progress_df,
+                use_container_width=True
+            )
+
+            st.metric(
+                "Total Daily Records",
+                len(progress_df)
+            )
+
+            # --------------------------------------
+            # GLUCOSE PROGRESS CHART
+            # --------------------------------------
+
+            st.subheader("Glucose Progress Chart")
+
+            progress_df["record_date"] = pd.to_datetime(
+                progress_df["record_date"]
+            )
+
+            chart_df = progress_df.set_index(
+                "record_date"
+            )[
+                [
+                    "fasting_glucose",
+                    "post_meal_glucose"
+                ]
+            ]
+
+            chart_df = chart_df.rename(columns={
+                "fasting_glucose": "Fasting Glucose",
+                "post_meal_glucose": "Post-meal Glucose"
+            })
+
+            fig, ax = plt.subplots(figsize=(10, 5))
+
+            ax.plot(
+                chart_df.index,
+                chart_df["Fasting Glucose"],
+                marker="o",
+                label="Fasting Glucose"
+            )
+
+            ax.plot(
+                chart_df.index,
+                chart_df["Post-meal Glucose"],
+                marker="o",
+                label="Post-meal Glucose"
+            )
+
+            ax.set_xlabel("Record Date")
+            ax.set_ylabel("Glucose (mg/dL)")
+            ax.set_title("Daily Glucose Monitoring")
+            ax.legend()
+            ax.grid(True)
+
+            plt.xticks(rotation=45)
+            plt.tight_layout()
+
+            st.pyplot(fig)
+
+            plt.close(fig)
+
+            st.caption(
+                "This dashboard displays recorded measurements "
+                "for monitoring purposes. It does not provide "
+                "a medical diagnosis."
+            )
