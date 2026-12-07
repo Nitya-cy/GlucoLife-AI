@@ -170,6 +170,7 @@ elif page == "Diabetes Risk Prediction":
 # FOOD RECOMMENDATION
 # --------------------------------------------------
 
+
 elif page == "Food Recommendation":
 
     st.header("🥗 AI Food Recommendation")
@@ -178,133 +179,163 @@ elif page == "Food Recommendation":
         food_df = load_food_data()
 
         st.write(
-            "Get food suggestions based on meal type, "
-            "food preference and nutritional values."
+            "Get food suggestions based on food preference, "
+            "food category and nutritional values."
         )
 
-        meal_categories = {
-            "Breakfast": [
-                "Dairy products",
-                "Breads cereals fastfoodgrains",
-                "Fruits A-F",
-                "Fruits G-P",
-                "Fruits R-Z",
-                "Seeds and Nuts"
-            ],
-
-            "Lunch": [
-                "Vegetables A-E",
-                "Vegetables F-P",
-                "Vegetables R-Z",
-                "Meat Poultry",
-                "Fish Seafood",
-                "Breads cereals fastfoodgrains"
-            ],
-
-            "Dinner": [
-                "Vegetables A-E",
-                "Vegetables F-P",
-                "Vegetables R-Z",
-                "Meat Poultry",
-                "Fish Seafood",
-                "Soups"
-            ],
-
-            "Snacks": [
-                "Fruits A-F",
-                "Fruits G-P",
-                "Fruits R-Z",
-                "Dairy products",
-                "Seeds and Nuts"
-            ]
-        }
-
+        # Food preference
         food_type = st.selectbox(
             "Food Preference",
             ["All", "Vegetarian", "Non-Vegetarian"]
         )
 
+        # Food category
+        categories = sorted(
+            food_df["Category"].dropna().astype(str).unique().tolist()
+        )
+
         meal_type = st.selectbox(
-            "Select Meal",
-            ["All", "Breakfast", "Lunch", "Dinner", "Snacks"]
+            "Select Food Category",
+            ["All"] + categories
         )
 
         top_n = st.slider(
             "Number of Recommendations",
-            3, 15, 5
+            3, 15, 10
         )
 
-        # Exclude foods requiring verification
-        filtered = food_df[
-            food_df["Food_Type"].isin(
-                ["Vegetarian", "Non-Vegetarian"]
-            )
-        ].copy()
+        filtered = food_df.copy()
 
-        # Filter by food preference
+        # Exclude foods whose type needs verification
+        if "Food_Type" in filtered.columns:
+            filtered = filtered[
+                filtered["Food_Type"].isin(
+                    ["Vegetarian", "Non-Vegetarian"]
+                )
+            ]
+
+        # Apply food preference
         if food_type != "All":
             filtered = filtered[
                 filtered["Food_Type"] == food_type
             ]
 
-        # Filter by selected meal
+        # Apply category filter
         if meal_type != "All":
-            categories = meal_categories[meal_type]
-
             filtered = filtered[
-                filtered["Category"].isin(categories)
+                filtered["Category"].astype(str) == meal_type
             ]
 
-        # Nutritional filtering per 100 grams
-        filtered = filtered[
-            (filtered["Carbs_per100g"] <= 30) &
-            (filtered["Calories_per100g"] <= 400)
-        ].copy()
+        # Check required columns
+        required_columns = [
+            "Food", "Category", "Food_Type",
+            "Grams", "Calories", "Protein",
+            "Fiber", "Carbs", "Sugar"
+        ]
 
-        if filtered.empty:
+        missing_columns = [
+            col for col in required_columns
+            if col not in filtered.columns
+        ]
 
-            st.warning("No matching foods found.")
+        if missing_columns:
+            st.error(
+                "Missing columns in food dataset: "
+                + ", ".join(missing_columns)
+            )
 
         else:
+            filtered = filtered.copy()
 
-            # Rank by lower carbohydrates and higher fibre
-            filtered = filtered.sort_values(
-                by=["Carbs_per100g", "Fiber_per100g"],
-                ascending=[True, False],
-                na_position="last"
+            # Convert nutritional columns to numeric
+            numeric_columns = [
+                "Grams", "Calories", "Protein",
+                "Fiber", "Carbs", "Sugar"
+            ]
+
+            for col in numeric_columns:
+                filtered[col] = pd.to_numeric(
+                    filtered[col], errors="coerce"
+                )
+
+            # Remove invalid serving weights
+            filtered = filtered[
+                filtered["Grams"].notna()
+                & (filtered["Grams"] > 0)
+                & filtered["Food"].notna()
+            ].copy()
+
+            # Calculate nutrients per 100 g
+            for col in [
+                "Calories", "Protein", "Fiber", "Carbs"
+            ]:
+                per100_col = col + "_per100g"
+
+                if per100_col not in filtered.columns:
+                    filtered[per100_col] = (
+                        filtered[col] / filtered["Grams"] * 100
+                    )
+
+            # Sugar is already recorded per 100 g
+            filtered["Sugar_per100g"] = filtered["Sugar"]
+
+            # Nutritional ranking
+            # Missing sugar is not treated as zero.
+            filtered["Recommendation_Score"] = (
+                filtered["Fiber_per100g"].fillna(0) * 2
+                + filtered["Protein_per100g"].fillna(0)
+                - filtered["Carbs_per100g"].fillna(0) * 0.15
             )
 
-            recommendations = filtered.head(top_n)
+            # Basic nutritional filters
+            filtered = filtered[
+                (filtered["Carbs_per100g"] <= 30)
+                & (filtered["Calories_per100g"] <= 400)
+            ]
 
-            st.subheader("Recommended Foods")
+            if filtered.empty:
+                st.warning(
+                    "No matching foods found. "
+                    "Try selecting another food category or preference."
+                )
 
-            st.dataframe(
-                recommendations[
-                    [
-                        "Food",
-                        "Category",
-                        "Food_Type",
-                        "Calories_per100g",
-                        "Carbs_per100g",
-                        "Fiber_per100g",
-                        "Protein_per100g",
-                        "Sugar_per100g"
-                    ]
-                ].round(2),
-                use_container_width=True
-            )
+            else:
+                recommendations = filtered.sort_values(
+                    by="Recommendation_Score",
+                    ascending=False
+                ).head(top_n)
 
-            st.success(
-                f"{len(recommendations)} food recommendations found."
-            )
+                st.subheader("Recommended Foods")
 
-            st.caption(
-                "Nutritional values are estimated per 100 g. "
-                "Foods are ranked using carbohydrate and fibre values. "
-                "This is an educational recommendation, not a "
-                "medically validated diet plan. Missing sugar values "
-                "are unknown, not zero. Check ingredients and allergens."
-            )
+                display_columns = [
+                    "Food",
+                    "Category",
+                    "Food_Type",
+                    "Calories_per100g",
+                    "Protein_per100g",
+                    "Fiber_per100g",
+                    "Carbs_per100g",
+                    "Sugar_per100g"
+                ]
+
+                st.dataframe(
+                    recommendations[display_columns].round(2),
+                    use_container_width=True
+                )
+
+                st.caption(
+                    "Nutritional values are estimated per 100 g. "
+                    "Foods are ranked using a simple nutritional score, "
+                    "not a medically validated algorithm. "
+                    "Missing sugar information is unknown, not zero. "
+                    "Check food ingredients and allergens before eating."
+                )
+
+    except FileNotFoundError:
+        st.error(
+            "food_final.csv not found. "
+            "Make sure the file is present in the GitHub repository."
+        )
 
     except Exception as e:
         st.error(f"Food recommendation error: {e}")
