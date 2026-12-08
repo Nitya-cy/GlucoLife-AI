@@ -14,12 +14,12 @@ import matplotlib.pyplot as plt
 # =====================================================
 
 st.set_page_config(
-    page_title="GlucoLife AI",
+    page_title="DiaCare 360",
     page_icon="🩺",
     layout="wide"
 )
 
-st.title("🩺 GlucoLife AI")
+st.title("🩺 DiaCare 360")
 st.subheader("AI-Based Diabetes Management System")
 
 st.write(
@@ -234,7 +234,7 @@ if page == "Home":
 
     st.info(
         "Use the navigation menu to explore "
-        "the GlucoLife AI modules."
+        "the DiaCare 360 modules."
     )
 
     col1, col2 = st.columns(2)
