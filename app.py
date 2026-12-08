@@ -1,7 +1,7 @@
 
 import os
-import sqlite3
-from datetime import datetime
+
+from supabase import create_client, Client
 
 import streamlit as st
 import pandas as pd
@@ -21,7 +21,21 @@ st.set_page_config(
 
 st.title("🩺 DiaCare 360")
 st.subheader("AI-Based Diabetes Management System")
+# =====================================================
+# SUPABASE CONNECTION
+# =====================================================
 
+if "supabase" not in st.session_state:
+
+    url = st.secrets["SUPABASE_URL"]
+    key = st.secrets["SUPABASE_KEY"]
+
+    st.session_state.supabase = create_client(
+        url,
+        key
+    )
+
+supabase = st.session_state.supabase
 st.write(
     "Monitor diabetes risk, get food recommendations "
     "and track daily progress."
@@ -34,56 +48,14 @@ st.write(
 MODEL_PATH = "diabetes_pipeline.pkl"
 MODEL_ID = "16LbODyQNAWMRxOdQUHKABIapKFvj1Dh5"
 FOOD_FILE = "food_final.csv"
-DB_FILE = "glucolife.db"
 
-# =====================================================
-# DATABASE INITIALIZATION
-# =====================================================
-
-def init_database():
-
-    conn = sqlite3.connect(DB_FILE)
-
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS patient_history (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            patient_id TEXT NOT NULL,
-            age INTEGER,
-            gender TEXT,
-            bmi REAL,
-            fasting_glucose REAL,
-            post_meal_glucose REAL,
-            hba1c REAL,
-            prediction TEXT,
-            confidence REAL,
-            record_date TEXT
-        )
-    """)
-
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS daily_progress (
-            record_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            patient_id TEXT NOT NULL,
-            record_date TEXT,
-            fasting_glucose REAL NOT NULL,
-            post_meal_glucose REAL,
-            hba1c REAL NOT NULL,
-            exercise_minutes INTEGER,
-            food_details TEXT
-        )
-    """)
-
-    conn.commit()
-    conn.close()
-
-
-init_database()
 
 # =====================================================
 # SAVE PATIENT HISTORY
 # =====================================================
 
 def save_patient_history(
+    user_id,
     patient_id,
     age,
     gender,
@@ -95,38 +67,18 @@ def save_patient_history(
     confidence
 ):
 
-    conn = sqlite3.connect(DB_FILE)
-
-    conn.execute("""
-        INSERT INTO patient_history (
-            patient_id,
-            age,
-            gender,
-            bmi,
-            fasting_glucose,
-            post_meal_glucose,
-            hba1c,
-            prediction,
-            confidence,
-            record_date
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (
-        patient_id,
-        age,
-        gender,
-        bmi,
-        fasting,
-        post_meal,
-        hba1c,
-        prediction,
-        confidence,
-        datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    ))
-
-    conn.commit()
-    conn.close()
-
+    supabase.table("patient_history").insert({
+        "user_id": user_id,
+        "patient_id": patient_id,
+        "age": age,
+        "gender": gender,
+        "bmi": bmi,
+        "fasting_glucose": fasting,
+        "post_meal_glucose": post_meal,
+        "hba1c": hba1c,
+        "prediction": prediction,
+        "confidence": confidence
+    }).execute()
 
 # =====================================================
 # FOOD DATA LOADER
@@ -200,7 +152,112 @@ def load_model():
         )
 
     return joblib.load(MODEL_PATH)
+# =====================================================
+# USER AUTHENTICATION
+# =====================================================
 
+if "user" not in st.session_state:
+    st.session_state.user = None
+
+if st.session_state.user is None:
+
+    st.title("Welcome to DiaCare 360")
+
+    login_tab, signup_tab = st.tabs(["Login", "Register"])
+
+    # ---------------- LOGIN ----------------
+
+    with login_tab:
+
+        st.subheader("User Login")
+
+        with st.form("login_form"):
+
+            email = st.text_input("Email Address")
+            password = st.text_input(
+                "Password",
+                type="password"
+            )
+
+            login_button = st.form_submit_button("Login")
+
+        if login_button:
+
+            try:
+                response = supabase.auth.sign_in_with_password({
+                    "email": email,
+                    "password": password
+                })
+
+                if response.user:
+                    st.session_state.user = response.user
+                    st.success("Login successful!")
+                    st.rerun()
+
+            except Exception:
+                st.error(
+                    "Login failed. Check your email, password "
+                    "and email verification."
+                )
+
+    # ---------------- REGISTRATION ----------------
+
+    with signup_tab:
+
+        st.subheader("Create New Account")
+
+        with st.form("signup_form"):
+
+            new_email = st.text_input("Email Address")
+            new_password = st.text_input(
+                "Create Password",
+                type="password"
+            )
+
+            confirm_password = st.text_input(
+                "Confirm Password",
+                type="password"
+            )
+
+            signup_button = st.form_submit_button("Register")
+
+        if signup_button:
+
+            if new_password != confirm_password:
+                st.error("Passwords do not match.")
+
+            elif len(new_password) < 6:
+                st.error("Password must contain at least 6 characters.")
+
+            else:
+
+                try:
+                    response = supabase.auth.sign_up({
+                        "email": new_email,
+                        "password": new_password
+                    })
+
+                    st.success(
+                        "Registration submitted! Check your email "
+                        "and verify your account before logging in."
+                    )
+
+                except Exception as e:
+                    st.error(f"Registration failed: {e}")
+
+    st.stop()
+
+# ---------------- LOGOUT ----------------
+
+st.sidebar.write(
+    f"Logged in: {st.session_state.user.email}"
+)
+
+if st.sidebar.button("Logout"):
+
+    supabase.auth.sign_out()
+    st.session_state.user = None
+    st.rerun()
 
 # =====================================================
 # NAVIGATION
@@ -361,6 +418,7 @@ elif page == "Diabetes Risk Prediction":
                 )
 
                 save_patient_history(
+                    st.session_state.user.id,
                     patient_id.strip(),
                     age,
                     gender,
@@ -371,7 +429,6 @@ elif page == "Diabetes Risk Prediction":
                     result,
                     confidence
                 )
-
                 st.success(
                     "Patient prediction saved successfully!"
                 )
@@ -786,18 +843,15 @@ elif page == "Patient History":
         "Search and view previously saved prediction records."
     )
 
-    conn = sqlite3.connect(DB_FILE)
+    response = (
+    supabase.table("patient_history")
+    .select("*")
+    .eq("user_id", st.session_state.user.id)
+    .order("record_date", desc=True)
+    .execute()
+)
 
-    history_df = pd.read_sql_query(
-        """
-        SELECT * FROM patient_history
-        ORDER BY id DESC
-        """,
-        conn
-    )
-
-    conn.close()
-
+history_df = pd.DataFrame(response.data)
     if history_df.empty:
 
         st.info(
@@ -930,32 +984,15 @@ elif page == "Daily Progress":
 
         else:
 
-            conn = sqlite3.connect(DB_FILE)
-
-            conn.execute("""
-                INSERT INTO daily_progress (
-                    patient_id,
-                    record_date,
-                    fasting_glucose,
-                    post_meal_glucose,
-                    hba1c,
-                    exercise_minutes,
-                    food_details
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-            """, (
-                patient_id.strip(),
-                datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                fasting,
-                post_meal,
-                hba1c,
-                exercise,
-                food_details
-            ))
-
-            conn.commit()
-            conn.close()
-
+            supabase.table("daily_progress").insert({
+                "user_id": st.session_state.user.id,
+                "patient_id": patient_id.strip(),
+                "fasting_glucose": fasting,
+                "post_meal_glucose": post_meal,
+                "hba1c": hba1c,
+                "exercise_minutes": exercise,
+                "food_details": food_details
+           }).execute()
             st.success(
                 "Daily progress saved successfully!"
             )
@@ -975,26 +1012,19 @@ elif page == "Daily Progress":
 
     if search_id.strip():
 
-        conn = sqlite3.connect(DB_FILE)
+        response = (
+    supabase.table("daily_progress")
+    .select(
+        "record_date, fasting_glucose, post_meal_glucose, "
+        "hba1c, exercise_minutes, food_details"
+    )
+    .eq("user_id", st.session_state.user.id)
+    .eq("patient_id", search_id.strip())
+    .order("record_date")
+    .execute()
+)
 
-        progress_df = pd.read_sql_query(
-            """
-            SELECT record_date,
-                   fasting_glucose,
-                   post_meal_glucose,
-                   hba1c,
-                   exercise_minutes,
-                   food_details
-            FROM daily_progress
-            WHERE patient_id = ?
-            ORDER BY record_date
-            """,
-            conn,
-            params=(search_id.strip(),)
-        )
-
-        conn.close()
-
+progress_df = pd.DataFrame(response.data)
         if progress_df.empty:
 
             st.info(
