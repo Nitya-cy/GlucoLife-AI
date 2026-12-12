@@ -1,4 +1,3 @@
-
 import os
 import sqlite3
 from datetime import datetime
@@ -398,361 +397,240 @@ elif page == "Food Recommendation":
 
     try:
 
+        import re
+
         food_df = load_food_data()
 
         required_columns = [
-            "Food",
-            "Category",
-            "Food_Type",
-            "Calories_per100g",
-            "Carbs_per100g",
-            "Fiber_per100g",
-            "Protein_per100g"
+            "Food", "Category", "Food_Type",
+            "Calories_per100g", "Carbs_per100g",
+            "Fiber_per100g", "Protein_per100g"
         ]
 
         missing_columns = [
-            col for col in required_columns
-            if col not in food_df.columns
+            col for col in required_columns if col not in food_df.columns
         ]
 
         if missing_columns:
-
-            st.error(
-                "Missing CSV columns: " + ", ".join(missing_columns)
-            )
-
+            st.error("Missing CSV columns: " + ", ".join(missing_columns))
             st.stop()
 
         st.write(
-            "Get food recommendations based on meal type "
-            "and food preference."
+            "Choose a meal and food preference. Foods are selected only "
+            "from the food_final.csv dataset."
         )
 
-# ---------------------------------------------
-# MEAL CATEGORY MAPPING
-# ---------------------------------------------
-
-import re
-
-food_type = st.selectbox(
-    "Select Food Preference",
-    ["All", "Vegetarian", "Non-Vegetarian"]
-)
-
-meal_type = st.selectbox(
-    "Select Meal",
-    ["Breakfast", "Lunch", "Dinner"]
-)
-
-top_n = st.slider(
-    "Number of Recommendations",
-    3, 15, 6
-)
-
-portion_size = st.number_input(
-    "Enter Portion Size (grams)",
-    min_value=1,
-    max_value=1000,
-    value=100,
-    step=5
-)
-
-# Normalize category names to handle commas and punctuation
-def normalize_category(category):
-    return re.sub(
-        r"[^a-z0-9]+",
-        " ",
-        str(category).lower()
-    ).strip()
-
-def get_food_group(category):
-    category = normalize_category(category)
-
-    if "bread" in category or "cereal" in category or "grain" in category:
-        return "Grains"
-
-    elif "dairy" in category:
-        return "Dairy"
-
-    elif "fruit" in category:
-        return "Fruits"
-
-    elif "seed" in category or "nut" in category:
-        return "Nuts and Seeds"
-
-    elif "vegetable" in category:
-        return "Vegetables"
-
-    elif "meat" in category or "poultry" in category:
-        return "Animal Protein"
-
-    elif "fish" in category or "seafood" in category:
-        return "Animal Protein"
-
-    elif "soup" in category:
-        return "Soups"
-
-    return "Other"
-
-food_df = food_df.copy()
-
-food_df["Food_Group"] = food_df["Category"].apply(
-    get_food_group
-)
-
-# ---------------------------------------------
-# MEAL-WISE FOOD GROUPS
-# ---------------------------------------------
-
-meal_groups = {
-    "Breakfast": [
-        "Grains",
-        "Dairy",
-        "Fruits",
-        "Nuts and Seeds"
-    ],
-
-    "Lunch": [
-        "Grains",
-        "Vegetables",
-        "Animal Protein"
-    ],
-
-    "Dinner": [
-        "Vegetables",
-        "Animal Protein",
-        "Grains",
-        "Soups"
-    ]
-}
-
-# ---------------------------------------------
-# FOOD PREFERENCE FILTER
-# ---------------------------------------------
-
-recommendation_df = food_df[
-    food_df["Food_Type"].isin(
-        ["Vegetarian", "Non-Vegetarian"]
-    )
-].copy()
-
-if food_type != "All":
-    recommendation_df = recommendation_df[
-        recommendation_df["Food_Type"] == food_type
-    ]
-
-# ---------------------------------------------
-# MEAL FILTER
-# ---------------------------------------------
-
-selected_groups = meal_groups[meal_type]
-
-recommendation_df = recommendation_df[
-    recommendation_df["Food_Group"].isin(selected_groups)
-].copy()
-
-# ---------------------------------------------
-# NUTRITION DATA VALIDATION
-# ---------------------------------------------
-
-numeric_columns = [
-    "Carbs_per100g",
-    "Fiber_per100g",
-    "Protein_per100g",
-    "Calories_per100g"
-]
-
-for col in numeric_columns:
-    recommendation_df[col] = pd.to_numeric(
-        recommendation_df[col],
-        errors="coerce"
-    )
-
-recommendation_df = recommendation_df.dropna(
-    subset=["Carbs_per100g", "Calories_per100g"]
-)
-
-recommendation_df = recommendation_df[
-    (recommendation_df["Carbs_per100g"] >= 0)
-    & (recommendation_df["Calories_per100g"] >= 0)
-    & (recommendation_df["Calories_per100g"] <= 600)
-].copy()
-
-# ---------------------------------------------
-# NUTRITION-BASED RANKING
-# ---------------------------------------------
-
-if not recommendation_df.empty:
-
-    # Lower carbohydrate rank is preferred.
-    carb_rank = recommendation_df[
-        "Carbs_per100g"
-    ].rank(pct=True, ascending=True)
-
-    # Higher fiber and protein ranks are preferred.
-    fiber_rank = recommendation_df[
-        "Fiber_per100g"
-    ].rank(pct=True, ascending=False).fillna(0.5)
-
-    protein_rank = recommendation_df[
-        "Protein_per100g"
-    ].rank(pct=True, ascending=False).fillna(0.5)
-
-    recommendation_df["Nutrition_Score"] = (
-        carb_rank + fiber_rank + protein_rank
-    )
-
-    # Rank foods separately within each food group.
-    recommendation_df = recommendation_df.sort_values(
-        "Nutrition_Score",
-        ascending=True
-    )
-
-    # Select foods in rotation across groups
-    # so vegetables do not dominate every result.
-    selected_foods = []
-
-    grouped_foods = {
-        group: recommendation_df[
-            recommendation_df["Food_Group"] == group
-        ].to_dict("records")
-        for group in selected_groups
-    }
-
-    index = 0
-
-    while len(selected_foods) < top_n:
-
-        added_food = False
-
-        for group in selected_groups:
-            foods = grouped_foods[group]
-
-            if index < len(foods):
-                selected_foods.append(foods[index])
-                added_food = True
-
-                if len(selected_foods) >= top_n:
-                    break
-
-        if not added_food:
-            break
-
-        index += 1
-
-    recommendation_df = pd.DataFrame(selected_foods)
-
-
-        # ---------------------------------------------
-        # RECOMMENDATION REASONS
-        # ---------------------------------------------
-
-        def recommendation_reason(row):
-
-            reasons = []
-
-            carbs = row.get("Carbs_per100g")
-            fiber = row.get("Fiber_per100g")
-            protein = row.get("Protein_per100g")
-            calories = row.get("Calories_per100g")
-            sugar = row.get("Sugar_per100g")
-
-            if pd.notna(carbs) and carbs <= 15:
-                reasons.append("Relatively low carbohydrates")
-
-            if pd.notna(fiber) and fiber >= 3:
-                reasons.append("Good fiber content")
-
-            if pd.notna(protein) and protein >= 5:
-                reasons.append("Provides protein")
-
-            if pd.notna(calories) and calories <= 100:
-                reasons.append("Low calorie content per 100 g")
-
-            if pd.isna(sugar):
-                reasons.append("Sugar information unavailable")
-
-            if not reasons:
-                return "Matches the selected food filters"
-
-            return "; ".join(reasons)
-
-        # ---------------------------------------------
-        # PORTION NUTRITION CALCULATION
-        # ---------------------------------------------
-
-        st.subheader(
-            f"Recommended Foods for {meal_type}"
+        food_preference = st.selectbox(
+            "Select Food Preference",
+            ["All", "Vegetarian", "Non-Vegetarian"]
         )
 
-        if recommendation_df.empty:
+        meal_type = st.selectbox(
+            "Select Meal",
+            ["Breakfast", "Lunch", "Dinner"]
+        )
 
-            st.warning(
-                "No matching foods found. "
-                "Try another meal or food preference."
+        top_n = st.slider("Number of foods per group", 1, 10, 4)
+
+        portion_size = st.number_input(
+            "Portion Size for Nutrition Estimate (grams)",
+            min_value=1,
+            max_value=1000,
+            value=100,
+            step=5
+        )
+
+        def normalize_text(value):
+            return re.sub(r"[^a-z0-9]+", " ", str(value).lower()).strip()
+
+        def classify_food_group(row):
+            category = normalize_text(row.get("Category", ""))
+            food = normalize_text(row.get("Food", ""))
+            combined = category + " " + food
+
+            # Classify legumes, eggs, meat and fish as protein sources.
+            protein_words = [
+                "lentil", "dal", "bean", "chickpea", "gram", "soy",
+                "tofu", "tempeh", "pea", "egg", "chicken", "turkey",
+                "beef", "pork", "mutton", "lamb", "fish", "salmon",
+                "tuna", "prawn", "shrimp", "crab", "seafood"
+            ]
+
+            if any(re.search(r"\b" + re.escape(word) + r"\b", combined) for word in protein_words):
+                return "Protein"
+            if any(word in category for word in ["meat", "poultry", "fish", "seafood"]):
+                return "Protein"
+            if "bread" in category or "cereal" in category or "grain" in category:
+                return "Grains"
+            if "dairy" in category or "milk" in category or "cheese" in category:
+                return "Dairy"
+            if "fruit" in category:
+                return "Fruits"
+            if "nut" in category or "seed" in category:
+                return "Nuts and Seeds"
+            if "vegetable" in category:
+                return "Vegetables"
+            if "soup" in category or "broth" in category:
+                return "Soups"
+
+            # Name-based fallback for common dataset labels.
+            if any(word in food for word in ["rice", "bread", "oat", "wheat", "millet", "corn", "pasta"]):
+                return "Grains"
+            if any(word in food for word in ["milk", "yogurt", "curd", "cheese", "paneer"]):
+                return "Dairy"
+            if any(word in food for word in ["apple", "banana", "orange", "grape", "fruit", "mango"]):
+                return "Fruits"
+            if any(word in food for word in ["almond", "cashew", "walnut", "peanut", "pistachio", "seed"]):
+                return "Nuts and Seeds"
+            if any(word in food for word in ["spinach", "carrot", "beet", "broccoli", "cabbage", "tomato", "cucumber", "potato", "onion"]):
+                return "Vegetables"
+            return "Other"
+
+        food_df = food_df.copy()
+        food_df["Food_Group"] = food_df.apply(classify_food_group, axis=1)
+
+        # Include only clearly classified food types. "Needs Verification"
+        # remains in the source file but is not automatically assigned.
+        recommendation_df = food_df[
+            food_df["Food_Type"].astype(str).str.strip().isin(
+                ["Vegetarian", "Non-Vegetarian"]
             )
+        ].copy()
 
-        else:
+        if food_preference != "All":
+            recommendation_df = recommendation_df[
+                recommendation_df["Food_Type"].astype(str).str.strip() == food_preference
+            ].copy()
 
-            recommendation_df["Portion_g"] = portion_size
+        meal_groups = {
+            "Breakfast": ["Grains", "Protein", "Dairy", "Fruits", "Nuts and Seeds"],
+            "Lunch": ["Grains", "Protein", "Vegetables"],
+            "Dinner": ["Vegetables", "Protein", "Grains", "Soups"]
+        }
 
-            portion_fields = {
+        selected_groups = meal_groups[meal_type]
 
-                "Calories_per100g": "Calories_per_portion",
-
-                "Carbs_per100g": "Carbs_per_portion",
-
-                "Fiber_per100g": "Fiber_per_portion",
-
-                "Protein_per100g": "Protein_per_portion",
-
-                "Sugar_per100g": "Sugar_per_portion"
-            }
-
-            for source_col, output_col in portion_fields.items():
-
-                if source_col in recommendation_df.columns:
-
-                    recommendation_df[output_col] = (
-                        recommendation_df[source_col]
-                        * portion_size / 100
-                    )
-
-            recommendation_df["Recommendation_Reason"] = (
-                recommendation_df.apply(
-                    recommendation_reason,
-                    axis=1
+        numeric_columns = [
+            "Calories_per100g", "Carbs_per100g", "Fiber_per100g",
+            "Protein_per100g", "Sugar_per100g"
+        ]
+        for col in numeric_columns:
+            if col in recommendation_df.columns:
+                recommendation_df[col] = pd.to_numeric(
+                    recommendation_df[col], errors="coerce"
                 )
-            )
 
-            display_columns = [
-                "Food",
-                "Category",
-                "Portion_g",
-                "Calories_per_portion",
-                "Carbs_per_portion",
-                "Fiber_per_portion",
-                "Protein_per_portion",
-                "Sugar_per_portion",
-                "Recommendation_Reason"
-            ]
+        recommendation_df = recommendation_df[
+            recommendation_df["Food_Group"].isin(selected_groups)
+        ].copy()
 
-            display_columns = [
-                col for col in display_columns
-                if col in recommendation_df.columns
-            ]
+        recommendation_df = recommendation_df.dropna(
+            subset=["Calories_per100g", "Carbs_per100g"]
+        )
+        recommendation_df = recommendation_df[
+            (recommendation_df["Calories_per100g"] >= 0)
+            & (recommendation_df["Calories_per100g"] <= 600)
+            & (recommendation_df["Carbs_per100g"] >= 0)
+        ].copy()
 
-            st.dataframe(
-                recommendation_df[display_columns].round(2),
-                use_container_width=True,
-                hide_index=True
+        # Lower carbohydrate and higher fibre/protein values contribute
+        # to a simple ranking score; this is not a medical prescription.
+        if not recommendation_df.empty:
+            carb_rank = recommendation_df["Carbs_per100g"].rank(pct=True, ascending=True)
+            fiber_rank = recommendation_df["Fiber_per100g"].rank(pct=True, ascending=False).fillna(0.5)
+            protein_rank = recommendation_df["Protein_per100g"].rank(pct=True, ascending=False).fillna(0.5)
+            recommendation_df["Nutrition_Score"] = carb_rank + fiber_rank + protein_rank
+            recommendation_df = recommendation_df.sort_values("Nutrition_Score")
+
+        st.subheader(f"Recommended Food Groups for {meal_type}")
+
+        group_foods = {}
+        for group in selected_groups:
+            group_df = recommendation_df[
+                recommendation_df["Food_Group"] == group
+            ].head(top_n).copy()
+            group_foods[group] = group_df
+
+            if not group_df.empty:
+                st.markdown(f"**{group}**")
+                group_df["Portion_g"] = portion_size
+
+                portion_fields = {
+                    "Calories_per100g": "Calories_per_portion",
+                    "Carbs_per100g": "Carbs_per_portion",
+                    "Fiber_per100g": "Fiber_per_portion",
+                    "Protein_per100g": "Protein_per_portion",
+                    "Sugar_per100g": "Sugar_per_portion"
+                }
+                for source_col, output_col in portion_fields.items():
+                    if source_col in group_df.columns:
+                        group_df[output_col] = group_df[source_col] * portion_size / 100
+
+                display_columns = [
+                    "Food", "Food_Type", "Portion_g",
+                    "Calories_per_portion", "Carbs_per_portion",
+                    "Fiber_per_portion", "Protein_per_portion",
+                    "Sugar_per_portion"
+                ]
+                display_columns = [
+                    col for col in display_columns if col in group_df.columns
+                ]
+                st.dataframe(
+                    group_df[display_columns].round(2),
+                    use_container_width=True,
+                    hide_index=True
+                )
+            else:
+                st.info(f"No {group.lower()} foods were found for this preference in the dataset.")
+
+        # Build a suggested combination using only foods found in the CSV.
+        combination = []
+        if meal_type == "Breakfast":
+            required = ["Grains", "Protein"]
+            optional = ["Fruits", "Dairy", "Nuts and Seeds"]
+        elif meal_type == "Lunch":
+            required = ["Grains", "Protein", "Vegetables"]
+            optional = []
+        else:
+            required = ["Vegetables", "Protein"]
+            optional = ["Grains", "Soups"]
+
+        for group in required:
+            foods = group_foods.get(group)
+            if foods is not None and not foods.empty:
+                combination.append(str(foods.iloc[0]["Food"]))
+
+        for group in optional:
+            foods = group_foods.get(group)
+            if foods is not None and not foods.empty:
+                combination.append(str(foods.iloc[0]["Food"]))
+                break
+
+        st.divider()
+        st.subheader("🍽️ Suggested Meal Combination")
+        if combination:
+            for item in combination:
+                st.write(f"• {item}")
+        else:
+            st.warning("The dataset does not contain enough matching foods to form a combination for this selection.")
+
+        missing_required = [
+            group for group in required
+            if group_foods.get(group) is None or group_foods[group].empty
+        ]
+        if missing_required:
+            st.warning(
+                "The following meal components are unavailable in the current "
+                "dataset/filter: " + ", ".join(missing_required) + ". "
+                "No foods have been invented or added."
             )
 
         st.caption(
-            "Nutritional values are calculated from the CSV's "
-            "per-100-g values. Missing sugar values are unknown, "
-            "not zero. Recommendations are educational and "
-            "not a clinically validated meal plan."
+            "Nutrition estimates use the dataset's per-100-g values and the "
+            "selected portion size. Missing sugar values are unknown, not zero. "
+            "Meal combinations are illustrative dataset-based suggestions, "
+            "not clinically validated meal plans. Consult a registered dietitian "
+            "for individual diabetes meal planning."
         )
 
         st.divider()
@@ -762,102 +640,64 @@ if not recommendation_df.empty:
         # =============================================
 
         st.subheader("🧮 Food Nutrition Calculator")
-
         st.write(
             "Search for a food name and enter the quantity "
             "to calculate its nutritional values."
         )
 
         food_names = sorted(
-            food_df["Food"]
-            .dropna()
-            .astype(str)
-            .unique()
-            .tolist()
+            food_df["Food"].dropna().astype(str).unique().tolist()
         )
 
-        selected_food = st.selectbox(
-            "Search Food Name",
-            food_names,
-            key="nutrition_food_name"
-        )
-
-        calculator_portion = st.number_input(
-            "Quantity (grams)",
-            min_value=1.0,
-            max_value=2000.0,
-            value=100.0,
-            step=5.0,
-            key="nutrition_quantity"
-        )
-
-        if st.button("Calculate Nutrition"):
-
-            selected_row = food_df[
-                food_df["Food"].astype(str) == selected_food
-            ].iloc[0]
-
-            nutrition_columns = [
-
-                ("Calories_per100g", "Calories", "kcal"),
-
-                ("Carbs_per100g", "Carbohydrates", "g"),
-
-                ("Fiber_per100g", "Fiber", "g"),
-
-                ("Protein_per100g", "Protein", "g"),
-
-                ("Fat_per100g", "Fat", "g"),
-
-                ("Sugar_per100g", "Sugar", "g")
-            ]
-
-            results = []
-
-            for column, label, unit in nutrition_columns:
-
-                if (
-                    column in selected_row.index
-                    and pd.notna(selected_row[column])
-                ):
-
-                    value = (
-                        float(selected_row[column])
-                        * calculator_portion / 100
-                    )
-
-                    result = f"{value:.2f} {unit}"
-
-                else:
-
-                    result = "Not available"
-
-                results.append({
-
-                    "Nutrient": label,
-
-                    f"Amount in {calculator_portion:g} g": result
-
-                })
-
-            st.success(
-                f"Nutrition estimate for {selected_food}"
+        if not food_names:
+            st.warning("No food names are available in food_final.csv.")
+        else:
+            selected_food = st.selectbox(
+                "Search Food Name", food_names, key="nutrition_food_name"
+            )
+            calculator_portion = st.number_input(
+                "Quantity (grams)",
+                min_value=1.0,
+                max_value=2000.0,
+                value=100.0,
+                step=5.0,
+                key="nutrition_quantity"
             )
 
-            st.table(
-                pd.DataFrame(results)
-            )
+            if st.button("Calculate Nutrition"):
+                selected_row = food_df[
+                    food_df["Food"].astype(str) == selected_food
+                ].iloc[0]
 
-            st.caption(
-                "Values are estimates calculated using the "
-                "nutritional data available in your food dataset."
-            )
+                nutrition_columns = [
+                    ("Calories_per100g", "Calories", "kcal"),
+                    ("Carbs_per100g", "Carbohydrates", "g"),
+                    ("Fiber_per100g", "Fiber", "g"),
+                    ("Protein_per100g", "Protein", "g"),
+                    ("Fat_per100g", "Fat", "g"),
+                    ("Sugar_per100g", "Sugar", "g")
+                ]
+                results = []
+                for column, label, unit in nutrition_columns:
+                    if column in selected_row.index and pd.notna(selected_row[column]):
+                        value = float(selected_row[column]) * calculator_portion / 100
+                        result = f"{value:.2f} {unit}"
+                    else:
+                        result = "Not available"
+                    results.append({
+                        "Nutrient": label,
+                        f"Amount in {calculator_portion:g} g": result
+                    })
+
+                st.success(f"Nutrition estimate for {selected_food}")
+                st.table(pd.DataFrame(results))
+                st.caption(
+                    "Values are estimates calculated using the nutritional "
+                    "data available in your food dataset."
+                )
 
     except Exception as e:
-
-        st.error(
-            f"Food recommendation error: {e}"
-        )
+        st.error(f"Food recommendation error: {e}")
 
 # =====================================================
 # PATIENT HISTORY
