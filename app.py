@@ -456,9 +456,12 @@ elif page == "Food Recommendation":
                 "Vegetables A-E",
                 "Vegetables F-P",
                 "Vegetables R-Z",
-                "Meat Poultry",
-                "Fish Seafood",
-                "Soups"
+                "Dairy products",
+                 "Breads cereals fastfoodgrains",
+                 "Seeds and Nuts",
+                 "Meat Poultry",
+                 "Fish Seafood",
+                 "Soups" 
             ],
 
             "Snacks": [
