@@ -428,138 +428,220 @@ elif page == "Food Recommendation":
             "and food preference."
         )
 
-        # ---------------------------------------------
-        # MEAL CATEGORY MAPPING
-        # ---------------------------------------------
+# ---------------------------------------------
+# MEAL CATEGORY MAPPING
+# ---------------------------------------------
 
-        meal_categories = {
+import re
 
-            "Breakfast": [
-                "Dairy products",
-                "Breads cereals fastfoodgrains",
-                "Fruits A-F",
-                "Fruits G-P",
-                "Fruits R-Z",
-                "Seeds and Nuts"
-            ],
+food_type = st.selectbox(
+    "Select Food Preference",
+    ["All", "Vegetarian", "Non-Vegetarian"]
+)
 
-            "Lunch": [
-                "Vegetables A-E",
-                "Vegetables F-P",
-                "Vegetables R-Z",
-                "Meat Poultry",
-                "Fish Seafood",
-                "Breads cereals fastfoodgrains"
-            ],
+meal_type = st.selectbox(
+    "Select Meal",
+    ["Breakfast", "Lunch", "Dinner"]
+)
 
-            "Dinner": [
-                "Vegetables A-E",
-                "Vegetables F-P",
-                "Vegetables R-Z",
-                "Dairy products",
-                 "Breads cereals fastfoodgrains",
-                 "Seeds and Nuts",
-                 "Meat Poultry",
-                 "Fish Seafood",
-                 "Soups" 
-            ],
+top_n = st.slider(
+    "Number of Recommendations",
+    3, 15, 6
+)
 
-            "Snacks": [
-                "Fruits A-F",
-                "Fruits G-P",
-                "Fruits R-Z",
-                "Dairy products",
-                "Seeds and Nuts"
-            ]
-        }
+portion_size = st.number_input(
+    "Enter Portion Size (grams)",
+    min_value=1,
+    max_value=1000,
+    value=100,
+    step=5
+)
 
-        # ---------------------------------------------
-        # USER FILTERS
-        # ---------------------------------------------
+# Normalize category names to handle commas and punctuation
+def normalize_category(category):
+    return re.sub(
+        r"[^a-z0-9]+",
+        " ",
+        str(category).lower()
+    ).strip()
 
-        food_type = st.selectbox(
-            "Select Food Preference",
-            [
-                "All",
-                "Vegetarian",
-                "Non-Vegetarian"
-            ]
-        )
+def get_food_group(category):
+    category = normalize_category(category)
 
-        meal_type = st.selectbox(
-            "Select Meal",
-            [
-                "All",
-                "Breakfast",
-                "Lunch",
-                "Dinner",
-                "Snacks"
-            ]
-        )
+    if "bread" in category or "cereal" in category or "grain" in category:
+        return "Grains"
 
-        top_n = st.slider(
-            "Number of Recommendations",
-            3,
-            15,
-            5
-        )
+    elif "dairy" in category:
+        return "Dairy"
 
-        portion_size = st.number_input(
-            "Enter Portion Size (grams)",
-            min_value=1,
-            max_value=1000,
-            value=100,
-            step=5
-        )
+    elif "fruit" in category:
+        return "Fruits"
 
-        # ---------------------------------------------
-        # FILTER FOOD TYPES
-        # ---------------------------------------------
+    elif "seed" in category or "nut" in category:
+        return "Nuts and Seeds"
 
-        recommendation_df = food_df[
-            food_df["Food_Type"].isin(
-                ["Vegetarian", "Non-Vegetarian"]
-            )
-        ].copy()
+    elif "vegetable" in category:
+        return "Vegetables"
 
-        if food_type != "All":
+    elif "meat" in category or "poultry" in category:
+        return "Animal Protein"
 
-            recommendation_df = recommendation_df[
-                recommendation_df["Food_Type"] == food_type
-            ]
+    elif "fish" in category or "seafood" in category:
+        return "Animal Protein"
 
-        # ---------------------------------------------
-        # MEAL FILTERING
-        # ---------------------------------------------
+    elif "soup" in category:
+        return "Soups"
 
-        if meal_type != "All":
+    return "Other"
 
-            recommendation_df = recommendation_df[
-                recommendation_df["Category"].isin(
-                    meal_categories[meal_type]
-                )
-            ]
+food_df = food_df.copy()
 
-        # ---------------------------------------------
-        # FOOD FILTERING AND RANKING
-        # ---------------------------------------------
+food_df["Food_Group"] = food_df["Category"].apply(
+    get_food_group
+)
 
-        recommendation_df = recommendation_df[
-            (recommendation_df["Carbs_per100g"] <= 30)
-            & (recommendation_df["Calories_per100g"] <= 400)
-        ].copy()
+# ---------------------------------------------
+# MEAL-WISE FOOD GROUPS
+# ---------------------------------------------
 
-        recommendation_df = recommendation_df.sort_values(
-            by=[
-                "Carbs_per100g",
-                "Fiber_per100g"
-            ],
-            ascending=[
-                True,
-                False
-            ],
-            na_position="last"
-        ).head(top_n).copy()
+meal_groups = {
+    "Breakfast": [
+        "Grains",
+        "Dairy",
+        "Fruits",
+        "Nuts and Seeds"
+    ],
+
+    "Lunch": [
+        "Grains",
+        "Vegetables",
+        "Animal Protein"
+    ],
+
+    "Dinner": [
+        "Vegetables",
+        "Animal Protein",
+        "Grains",
+        "Soups"
+    ]
+}
+
+# ---------------------------------------------
+# FOOD PREFERENCE FILTER
+# ---------------------------------------------
+
+recommendation_df = food_df[
+    food_df["Food_Type"].isin(
+        ["Vegetarian", "Non-Vegetarian"]
+    )
+].copy()
+
+if food_type != "All":
+    recommendation_df = recommendation_df[
+        recommendation_df["Food_Type"] == food_type
+    ]
+
+# ---------------------------------------------
+# MEAL FILTER
+# ---------------------------------------------
+
+selected_groups = meal_groups[meal_type]
+
+recommendation_df = recommendation_df[
+    recommendation_df["Food_Group"].isin(selected_groups)
+].copy()
+
+# ---------------------------------------------
+# NUTRITION DATA VALIDATION
+# ---------------------------------------------
+
+numeric_columns = [
+    "Carbs_per100g",
+    "Fiber_per100g",
+    "Protein_per100g",
+    "Calories_per100g"
+]
+
+for col in numeric_columns:
+    recommendation_df[col] = pd.to_numeric(
+        recommendation_df[col],
+        errors="coerce"
+    )
+
+recommendation_df = recommendation_df.dropna(
+    subset=["Carbs_per100g", "Calories_per100g"]
+)
+
+recommendation_df = recommendation_df[
+    (recommendation_df["Carbs_per100g"] >= 0)
+    & (recommendation_df["Calories_per100g"] >= 0)
+    & (recommendation_df["Calories_per100g"] <= 600)
+].copy()
+
+# ---------------------------------------------
+# NUTRITION-BASED RANKING
+# ---------------------------------------------
+
+if not recommendation_df.empty:
+
+    # Lower carbohydrate rank is preferred.
+    carb_rank = recommendation_df[
+        "Carbs_per100g"
+    ].rank(pct=True, ascending=True)
+
+    # Higher fiber and protein ranks are preferred.
+    fiber_rank = recommendation_df[
+        "Fiber_per100g"
+    ].rank(pct=True, ascending=False).fillna(0.5)
+
+    protein_rank = recommendation_df[
+        "Protein_per100g"
+    ].rank(pct=True, ascending=False).fillna(0.5)
+
+    recommendation_df["Nutrition_Score"] = (
+        carb_rank + fiber_rank + protein_rank
+    )
+
+    # Rank foods separately within each food group.
+    recommendation_df = recommendation_df.sort_values(
+        "Nutrition_Score",
+        ascending=True
+    )
+
+    # Select foods in rotation across groups
+    # so vegetables do not dominate every result.
+    selected_foods = []
+
+    grouped_foods = {
+        group: recommendation_df[
+            recommendation_df["Food_Group"] == group
+        ].to_dict("records")
+        for group in selected_groups
+    }
+
+    index = 0
+
+    while len(selected_foods) < top_n:
+
+        added_food = False
+
+        for group in selected_groups:
+            foods = grouped_foods[group]
+
+            if index < len(foods):
+                selected_foods.append(foods[index])
+                added_food = True
+
+                if len(selected_foods) >= top_n:
+                    break
+
+        if not added_food:
+            break
+
+        index += 1
+
+    recommendation_df = pd.DataFrame(selected_foods)
+
 
         # ---------------------------------------------
         # RECOMMENDATION REASONS
