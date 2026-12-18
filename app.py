@@ -300,9 +300,8 @@ elif page == "Diabetes Risk Prediction":
             40, 500, 120
         )
 
-        hba1c = st.number_input(
-            "HbA1c (%)",
-            3.0, 20.0, 5.2
+        hba1c_input = st.text_input("HbA1c (%)", placeholder="Enter if available")
+        hba1c = float(hba1c_input) if hba1c_input.strip() else None
         )
 
         fasting = st.number_input(
